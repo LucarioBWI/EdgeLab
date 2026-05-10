@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EdgeLab | Data Science Ecosystem</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    <header class="glass">
+        <div class="logo">
+            <i data-lucide="layers"></i>
+            EdgeLab
+        </div>
+        <div class="header-actions">
+            <button id="resetBtn" class="btn hidden">
+                <i data-lucide="refresh-cw"></i> Reset
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <!-- Phase 1: Upload -->
+        <section id="uploadSection" class="animate-fade">
+            <div class="upload-zone glass" id="dropZone">
+                <i data-lucide="upload-cloud"></i>
+                <h2>Upload your Dataset</h2>
+                <p>Drag and drop your CSV file here or click to browse</p>
+                <input type="file" id="fileInput" accept=".csv" class="hidden">
+            </div>
+        </section>
+
+        <!-- Phase 2: Configuration -->
+        <section id="configSection" class="hidden animate-fade">
+            <div class="setup-grid">
+                <div class="card glass">
+                    <div class="card-title">
+                        <i data-lucide="settings-2"></i> Configure Features
+                    </div>
+                    <p class="text-muted">Select the columns to use for clustering analysis.</p>
+                    <div class="column-list" id="featureList">
+                        <!-- Dynamically populated -->
+                    </div>
+                    <div class="inline-error hidden" id="featureSelectionError">Please select at least 2 numeric features.</div>
+                </div>
+
+                <div class="card glass">
+                    <div class="card-title">
+                        <i data-lucide="target"></i> Target Labels (Optional)
+                    </div>
+                    <p class="text-muted">Select a column containing true labels to compute classification accuracy.</p>
+                    <div class="column-list" id="targetList">
+                        <!-- Dynamically populated -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Preview Table -->
+            <div class="card glass" style="margin-top: 2rem;">
+                <div class="card-title"><i data-lucide="table"></i> Data Preview</div>
+                <div style="overflow-x: auto; overflow-y: auto; max-height: 350px;">
+                    <table id="previewTable" class="preview-table"></table>
+                </div>
+            </div>
+
+            <!-- Data Wrangling & PCA -->
+            <div class="card glass" style="margin-top: 2rem;">
+                <div class="card-title">
+                    <i data-lucide="wand-2"></i> Data Wrangling & PCA (Pyodide)
+                </div>
+                
+                <div class="config-grid">
+                    <!-- Missing Values -->
+                    <div class="config-group">
+                        <label class="config-label">Missing Values</label>
+                        <select id="missingValuesHandling" class="config-input">
+                            <option value="none" selected>Do nothing</option>
+                            <option value="dropna">Drop Rows</option>
+                            <option value="fill_mean">Fill with Mean</option>
+                            <option value="fill_median">Fill with Median</option>
+                        </select>
+                    </div>
+
+                    <!-- PCA -->
+                    <div class="config-group">
+                        <label class="config-label">PCA Dimensionality Reduction</label>
+                        <div style="display: flex; gap: 0.5rem; align-items: center;">
+                            <select id="pcaComponents" class="config-input" style="flex: 1;">
+                                <option value="none" selected>Disabled</option>
+                                <option value="2">2 Components</option>
+                                <option value="3">3 Components</option>
+                            </select>
+                            <button id="applyWrangleBtn" class="btn btn-secondary" style="white-space: nowrap;">
+                                <i data-lucide="zap"></i> Apply
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Clustering Configuration -->
+            <div class="card glass" style="margin-top: 2rem;">
+                <div class="card-title">
+                    <i data-lucide="sliders"></i> Clustering Configuration
+                </div>
+                
+                <div class="config-grid">
+                    <!-- Normalization -->
+                    <div class="config-group">
+                        <label class="config-label" style="display:flex; align-items:center; gap:0.5rem;">
+                            Normalization
+                            <span class="tooltip-icon" id="normTooltip" aria-describedby="tooltip-text-norm">
+                                <i data-lucide="info" style="width: 14px; height: 14px;"></i>
+                                <span class="tooltip-text" id="tooltip-text-norm">Algorithms are sensitive to feature scales. Min-Max normalizes to [0,1], Z-Score standardizes.</span>
+                            </span>
+                        </label>
+                        <select id="normalization" class="config-input">
+                            <option value="none">None</option>
+                            <option value="minmax" selected>Min-Max (0-1)</option>
+                            <option value="zscore">Z-Score Standardization</option>
+                        </select>
+                        <div id="normHint" class="hidden" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">Recommended for this algorithm.</div>
+                    </div>
+
+                    <!-- Algorithm Selection -->
+                    <div class="config-group">
+                        <label class="config-label">Algorithm</label>
+                        <div class="segmented-control">
+                            <input type="radio" name="algorithm" id="algo-kmeans" value="kmeans" checked>
+                            <label for="algo-kmeans">K-Means</label>
+                            
+                            <input type="radio" name="algorithm" id="algo-dbscan" value="dbscan">
+                            <label for="algo-dbscan">DBSCAN</label>
+                            
+                            <input type="radio" name="algorithm" id="algo-agglomerative" value="agglomerative">
+                            <label for="algo-agglomerative">Agglomerative</label>
+                        </div>
+                    </div>
+
+                    <!-- Iterations -->
+                    <div class="config-group">
+                        <label class="config-label" style="display:flex; align-items:center; gap:0.5rem;">
+                            Minimum Iterations
+                        </label>
+                        <input type="number" id="minIterations" value="10" min="1" max="1000" class="config-input">
+                        <div class="inline-error hidden" id="iterError">At least 1 iteration required.</div>
+                    </div>
+                </div>
+
+                <div class="algo-params-container">
+                    <!-- K-Means Parameters -->
+                    <div id="params-kmeans" class="algo-params-block animate-slide-fade">
+                        <div class="config-group">
+                            <label class="config-label">Number of Clusters (k)</label>
+                            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                <input type="number" id="kmeans-k" value="3" min="2" class="config-input" style="flex: 1;">
+                                <button id="elbowBtn" class="btn btn-secondary" style="white-space: nowrap;">
+                                    <i data-lucide="activity"></i> Find Optimal k
+                                </button>
+                            </div>
+                            <div class="inline-error hidden" id="kmeans-k-error">K must be ≥ 2.</div>
+                        </div>
+                    </div>
+
+                    <!-- DBSCAN Parameters -->
+                    <div id="params-dbscan" class="algo-params-block hidden animate-slide-fade">
+                        <div class="config-group">
+                            <label class="config-label">Epsilon (ε)</label>
+                            <input type="number" id="dbscan-eps" value="0.3" step="0.001" min="0.001" class="config-input">
+                            <div class="inline-error hidden" id="dbscan-eps-error">Epsilon must be > 0.</div>
+                        </div>
+                        <div class="config-group">
+                            <label class="config-label">Min. Samples</label>
+                            <input type="number" id="dbscan-minPts" value="3" min="1" class="config-input">
+                            <div class="inline-error hidden" id="dbscan-minPts-error">At least 1 sample required.</div>
+                        </div>
+                        
+                        <div style="grid-column: 1 / -1; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.75rem;">
+                            <div style="display:flex; align-items:center; gap: 0.75rem; flex-wrap: wrap;">
+                                <button id="dbscanAdvisorBtn" class="btn btn-secondary" style="white-space:nowrap;">
+                                    <i data-lucide="search"></i> Auto-tune parameters
+                                </button>
+                                <span id="dbscanAdvisorStatus" style="font-size:0.8rem; color:var(--text-muted);"></span>
+                            </div>
+                            <div id="dbscanAdvisorNote" class="hidden" style="font-size:0.78rem; color:var(--accent); display:flex; align-items:center; gap:0.4rem;">
+                                <i data-lucide="check-circle" style="width:13px;height:13px;"></i>
+                                <span id="dbscanAdvisorNoteText">Parameters optimized. You can adjust them manually.</span>
+                            </div>
+                            <!-- Collapsible k-distance chart -->
+                            <div id="kDistancePanel" class="hidden">
+                                <button id="kDistanceToggle" class="btn-text">
+                                    ▼ Hide chart
+                                </button>
+                                <div id="kDistanceChartWrap" style="height:220px; position:relative;">
+                                    <canvas id="kDistanceCanvas"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Agglomerative Parameters -->
+                    <div id="params-agglomerative" class="algo-params-block hidden animate-slide-fade">
+                        <div class="config-group">
+                            <label class="config-label">Number of Clusters (k)</label>
+                            <input type="number" id="agglo-k" value="3" min="2" class="config-input">
+                            <div class="inline-error hidden" id="agglo-k-error">K must be ≥ 2.</div>
+                        </div>
+                        <div class="config-group">
+                            <label class="config-label">Linkage</label>
+                            <select id="agglo-linkage" class="config-input">
+                                <option value="ward" selected>Ward</option>
+                                <option value="complete">Complete</option>
+                                <option value="average">Average</option>
+                                <option value="single">Single</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Performance & Constraints (Phase 2.1) -->
+                <div class="card glass" style="margin-top: 2rem;">
+                    <div class="card-title">
+                        <i data-lucide="gauge"></i> Performance & Constraints
+                    </div>
+                    
+                    <div class="config-grid">
+                        <!-- Compute Time Budget -->
+                        <div class="config-group">
+                            <label class="config-label" style="display:flex; justify-content:space-between;">
+                                <span>Compute Time Budget</span>
+                                <span id="computeBudgetVal" style="color: #10b981; font-weight: 700;">10s</span>
+                            </label>
+                            <input type="range" id="computeBudgetSlider" min="3" max="60" value="10" class="config-slider slider-green">
+                            <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; justify-content: space-between;">
+                                <span>3s (Fast)</span>
+                                <span>60s (Deep)</span>
+                            </div>
+                        </div>
+
+                        <!-- Render Limit -->
+                        <div class="config-group">
+                            <label class="config-label" style="display:flex; justify-content:space-between;">
+                                <span>Max Displayed Points</span>
+                                <span id="renderLimitVal" style="color: #10b981; font-weight: 700;">5000</span>
+                            </label>
+                            <input type="range" id="renderLimitSlider" min="1000" max="20000" step="1000" value="5000" class="config-slider slider-green">
+                            <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; justify-content: space-between;">
+                                <span>1K (Smooth)</span>
+                                <span>20K (Laggy)</span>
+                            </div>
+                        </div>
+
+                        <!-- Unsampled Data Handling -->
+                        <div class="config-group">
+                            <label class="config-label">Unsampled Data Handling</label>
+                            <select id="unsampledHandling" class="config-input">
+                                <option value="knn" selected>Assign to nearest cluster (Fast KNN)</option>
+                                <option value="noise">Mark as Unprocessed / Noise</option>
+                            </select>
+                            <label style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.75rem; font-size: 0.85rem; color: var(--text-main); cursor: pointer;">
+                                <input type="checkbox" id="hideNoiseToggle" style="width: 16px; height: 16px; accent-color: var(--primary);">
+                                Only show processed data (Hide Noise)
+                            </label>
+                        </div>
+
+                        <!-- Live Dynamic Info -->
+                        <div class="config-group" style="justify-content: flex-end;">
+                             <div style="background: rgba(139, 92, 246, 0.1); border: 1px solid rgba(139, 92, 246, 0.3); border-radius: 8px; padding: 0.75rem; text-align: center;">
+                                 <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.2rem;">Live Estimation</div>
+                                 <div id="dynamicEstimationLabel" style="font-size: 0.85rem; color: var(--text-main); font-weight: 600;">
+                                     Computing...
+                                 </div>
+                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end;">
+                    <button id="runBtn" class="btn btn-primary">
+                        <i data-lucide="play"></i> Run Analysis
+                    </button>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Phase 3: Dashboard -->
+        <section id="dashboardSection" class="hidden animate-fade" style="position: relative;">
+            
+            <!-- Pyodide Init Overlay -->
+            <div id="pyodideInitOverlay" class="hidden glass" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.8);">
+                <i data-lucide="cpu" style="animation: pulse 2s infinite; width: 64px; height: 64px; color: var(--primary);"></i>
+                <h2 style="margin-top: 1rem; margin-bottom: 0.5rem;">Initializing ML Engine (WASM)</h2>
+                <span id="pyodideInitText" style="color: var(--text-muted);">Downloading Python runtime (~20MB)...</span>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
+                <button id="backToConfigBtn" class="btn btn-secondary">
+                    <i data-lucide="arrow-left"></i> Back
+                </button>
+                <button id="exportCsvBtn" class="btn">
+                    <i data-lucide="download"></i> Export CSV
+                </button>
+            </div>
+
+            <!-- Downsampling Disclaimer -->
+            <div id="downsampleDisclaimer" class="hidden" style="
+                display: flex; align-items: center; gap: 0.75rem;
+                padding: 0.75rem 1.25rem; margin-bottom: 1rem;
+                border-radius: 0.75rem;
+                background: rgba(245, 158, 11, 0.1);
+                border: 1px solid rgba(245, 158, 11, 0.3);
+                color: #f59e0b; font-size: 0.85rem; font-weight: 500;
+            ">
+                <i data-lucide="alert-triangle" style="width: 18px; height: 18px; flex-shrink: 0;"></i>
+                <span id="downsampleDisclaimerText"></span>
+            </div>
+
+            <!-- Metrics Row -->
+            <div class="kpi-row">
+                <div class="stat-card glass animate-fade">
+                    <div class="stat-value" id="countStat">0</div>
+                    <div class="stat-label">Data Points</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.1s">
+                    <div class="stat-value" id="kStat">0</div>
+                    <div class="stat-label">Clusters</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.2s">
+                    <div class="stat-value" id="timeStat">0ms</div>
+                    <div class="stat-label">Compute Time</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.3s">
+                    <div class="stat-value" id="accuracyStat">N/A</div>
+                    <div class="stat-label">Accuracy</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.4s">
+                    <div class="stat-value" id="precisionStat">N/A</div>
+                    <div class="stat-label">Precision</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.5s">
+                    <div class="stat-value" id="recallStat">N/A</div>
+                    <div class="stat-label">Recall</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.6s">
+                    <div class="stat-value" id="f1Stat">N/A</div>
+                    <div class="stat-label">F1 Score</div>
+                </div>
+                <div class="stat-card glass animate-fade" style="animation-delay: 0.7s" title="Score from -1 to 1">
+                    <div class="stat-value" id="silhouetteStat">N/A</div>
+                    <div class="stat-label">Silhouette</div>
+                </div>
+            </div>
+
+            <!-- Visualization Dashboard -->
+            <div class="dashboard-body">
+                <!-- Scatter Chart Grid -->
+                <div class="chart-grid" id="chartGrid"></div>
+
+                <!-- Sidebar Insights -->
+                <div class="sidebar-stats">
+                    <div class="card glass">
+                        <div class="card-title"><i data-lucide="pie-chart"></i> Distribution</div>
+                        <canvas id="distChart" style="max-height: 200px;"></canvas>
+                    </div>
+                    <div class="card glass">
+                        <div class="card-title"><i data-lucide="info"></i> Legend</div>
+                        <div id="legendContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Gallery Modal -->
+        <div id="galleryModal" class="modal-backdrop hidden" role="dialog">
+            <div class="modal-panel glass">
+                <div class="modal-header">
+                    <span class="modal-title"><i data-lucide="layout-grid"></i> All Feature Combinations</span>
+                    <button class="btn-icon" id="closeGallery"><i data-lucide="x"></i></button>
+                </div>
+                <div class="gallery-grid" id="galleryGrid"></div>
+            </div>
+        </div>
+
+        <!-- Fullscreen Lightbox -->
+        <div id="lightboxModal" class="lightbox-backdrop hidden" role="dialog">
+            <button class="lightbox-nav lightbox-prev" id="lightboxPrev"><i data-lucide="chevron-left"></i></button>
+            <div class="lightbox-content glass">
+                <div class="lightbox-header">
+                    <span class="lightbox-title" id="lightboxTitle"></span>
+                    <button class="btn-icon" id="closeLightbox"><i data-lucide="x"></i></button>
+                </div>
+                <div class="lightbox-chart-wrap">
+                    <canvas id="lightboxCanvas"></canvas>
+                </div>
+            </div>
+            <button class="lightbox-nav lightbox-next" id="lightboxNext"><i data-lucide="chevron-right"></i></button>
+        </div>
+
+        <!-- Elbow Method Modal -->
+        <div id="elbowModal" class="modal-backdrop hidden" role="dialog">
+            <div class="modal-panel glass" style="max-width: 800px; width: 90%;">
+                <div class="modal-header">
+                    <span class="modal-title"><i data-lucide="activity"></i> Find Optimal k</span>
+                    <button class="btn-icon" id="closeElbow"><i data-lucide="x"></i></button>
+                </div>
+                <div id="elbowProgressContainer" style="padding: 2rem; text-align: center;">
+                    <i data-lucide="loader-2" style="animation: spin 2s linear infinite; width: 32px; height: 32px; margin-bottom: 1rem;"></i>
+                    <div id="elbowProgressText">Calculating k=1...</div>
+                </div>
+                <div id="elbowChartContainer" class="hidden" style="padding: 1rem;">
+                    <div style="height: 300px; margin-bottom: 1rem;">
+                        <canvas id="elbowCanvas"></canvas>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div id="elbowRecommendation" style="font-weight: 600; color: var(--primary);"></div>
+                        <button id="useOptimalKBtn" class="btn btn-primary">Use this k</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="hidden glass" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.8); font-size: 1.2rem; gap: 1rem;">
+        <i data-lucide="loader-2" class="animate-spin" style="width: 48px; height: 48px; color: var(--primary);"></i>
+        <span id="loadingText" style="color: var(--text-muted);">Processing...</span>
+    </div>
+
+    <script type="module" src="src/main.js"></script>
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+</html>
